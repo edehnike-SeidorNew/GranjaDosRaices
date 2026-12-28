@@ -802,6 +802,17 @@ grant execute on function
   public.registrar_compra(date, text, text, jsonb), public.registrar_despiece(date, text, numeric, text, jsonb)
 to authenticated;
 
+-- Permisos de acceso para la app. Qué filas puede ver o tocar cada rol lo siguen decidiendo las reglas (RLS).
+grant usage on schema public to anon, authenticated;
+grant select on all tables in schema public to authenticated;
+grant insert, delete on public.clientes, public.productos, public.movimientos, public.movimiento_items, public.proveedores,
+  public.stock_movimientos, public.despieces, public.despiece_cortes, public.pagos_proveedores, public.empleados,
+  public.pagos_empleados, public.gastos, public.caja_movimientos to authenticated;
+grant insert, update on public.cajas to authenticated;
+grant update on public.configuracion to authenticated;
+grant insert, update, delete on public.invitaciones to authenticated;
+grant select on public.configuracion to anon;
+
 -- ===========================================================================
 -- CATÁLOGO INICIAL (lista de precios; los huevos, por maple). Los clientes se cargan desde la app.
 -- ===========================================================================
