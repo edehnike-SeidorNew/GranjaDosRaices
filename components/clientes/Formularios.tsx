@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { actualizarCargo, actualizarDescuento, actualizarPago, actualizarVenta, registrarCargo, registrarDescuento, registrarPagos, registrarVenta } from "@/app/acciones";
 import { useAccion } from "@/components/comun/useAccion";
+import { TotalACobrar, totalACobrar, type AjusteDeTotal } from "@/components/ventas/TotalACobrar";
 import { PlusIcon, TrashIcon } from "@/components/layout/icons";
 import { SelectorProducto } from "@/components/ui/SelectorProducto";
 import { CampoNumero } from "@/components/ui/CampoNumero";
@@ -10,7 +11,7 @@ import { DateField } from "@/components/ui/DateField";
 import { Select } from "@/components/ui/Select";
 import { aCampo, aNumero, BOTON, BOTON_SECUNDARIO, CAMPO, hoyISO, pesos } from "@/lib/formato";
 import { conUnidad, datosDeUnidad, unidadSugerida } from "@/lib/unidades";
-import { MEDIOS_PAGO, type MedioPago, type Movimiento, type StockDeProducto } from "@/lib/tipos";
+import { MEDIOS_PAGO, redondear, type MedioPago, type Movimiento, type StockDeProducto } from "@/lib/tipos";
 import { Campo } from "./comunes";
 
 /** `libre`: el producto se escribe a mano (personalizado), sin lista ni precio sugerido. */
@@ -36,7 +37,10 @@ export function FormVenta({
   );
   const { pendiente, error, setError, correr } = useAccion();
 
-  const total = renglones.reduce((suma, r) => suma + subtotal(r), 0);
+  const calculado = redondear(renglones.reduce((suma, r) => suma + subtotal(r), 0));
+  // Al corregir, si la venta se había cobrado redondeada, se muestra ese importe.
+  const [ajuste, setAjuste] = useState<AjusteDeTotal>(() => (venta?.redondeo ? { texto: aCampo(redondear(calculado + venta.redondeo)), base: calculado } : null));
+  const total = totalACobrar(calculado, ajuste);
   const producto = (nombre: string) => stock.find((s) => s.nombre.toLowerCase() === nombre.trim().toLowerCase());
   // Al corregir, los kilos que ya tenía esta venta vuelven a estar disponibles.
   const yaVendido = (nombre: string) =>
@@ -74,7 +78,8 @@ export function FormVenta({
     if (!fecha) return setError("Elegí la fecha.");
     if (items.length === 0) return setError("Cargá al menos un producto.");
     if (items.some((i) => !i.detalle || !(i.kilos > 0) || !(i.precio > 0))) return setError("Cada producto necesita detalle, cantidad y precio.");
-    const datos = { fecha, comprobante, items };
+    if (venta && !(total > 0)) return setError("El total a cobrar tiene que ser mayor a cero.");
+    const datos = { fecha, comprobante, items, ...(venta ? { cobrado: total } : {}) };
     correr(() => (venta ? actualizarVenta(venta.id, datos) : registrarVenta(clienteId, datos)), onListo, venta ? "Venta corregida" : "Venta registrada");
   }
 
@@ -185,6 +190,13 @@ export function FormVenta({
           Agregar producto personalizado
         </button>
       </div>
+
+      {/* Sólo al corregir: el total redondeado que se cobró. */}
+      {venta && (
+        <div className="mt-4 max-w-xs">
+          <TotalACobrar calculado={calculado} ajuste={ajuste} onChange={setAjuste} />
+        </div>
+      )}
 
       <div className="mt-5 flex items-center justify-between rounded-xl bg-brand-soft px-4 py-3">
         <span className="text-sm font-semibold text-brand">Total compra</span>

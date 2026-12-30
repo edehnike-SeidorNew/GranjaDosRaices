@@ -111,7 +111,7 @@ function Copia({ remito, cliente, etiqueta }: { remito: Remito; cliente: Cliente
               <tr key={i} className="border-b border-[#d8cdcd]">
                 <td className="border-r border-[#d8cdcd] px-1.5 py-1 text-center tabular-nums">{r.cantidad}</td>
                 <td className="break-words border-r border-[#d8cdcd] px-1.5 py-1">{r.descripcion}</td>
-                <td className="border-r border-[#d8cdcd] px-1.5 py-1 text-right tabular-nums">{pesos(r.precio)}</td>
+                <td className="border-r border-[#d8cdcd] px-1.5 py-1 text-right tabular-nums">{r.precio === null ? "" : pesos(r.precio)}</td>
                 <td className="px-1.5 py-1 text-right font-bold tabular-nums">{pesos(r.importe)}</td>
               </tr>
             ))}

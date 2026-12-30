@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { registrarVentaMostrador } from "@/app/acciones";
+import { TotalACobrar, totalACobrar, type AjusteDeTotal } from "@/components/ventas/TotalACobrar";
 import { useAccion } from "@/components/comun/useAccion";
 import { Campo, SelectorMedio } from "@/components/clientes/comunes";
 import { PlusIcon, TrashIcon } from "@/components/layout/icons";
@@ -29,6 +30,7 @@ export function VentaMostrador({ stock, ultima }: { stock: StockDeProducto[]; ul
   const [renglones, setRenglones] = useState<Renglon[]>([RENGLON_VACIO]);
   const [medio, setMedio] = useState<MedioPago>("efectivo");
   const [recibido, setRecibido] = useState("");
+  const [ajuste, setAjuste] = useState<AjusteDeTotal>(null);
   const [hecha, setHecha] = useState<UltimaVenta | null>(null);
   // La recién cobrada (con su vuelto) o, al volver a entrar, la última guardada.
   const cobrada = hecha ?? ultima;
@@ -48,7 +50,8 @@ export function VentaMostrador({ stock, ultima }: { stock: StockDeProducto[]; ul
     return () => window.removeEventListener("keydown", alApretar);
   });
 
-  const total = renglones.reduce((suma, r) => suma + subtotal(r), 0);
+  const calculado = redondear(renglones.reduce((suma, r) => suma + subtotal(r), 0));
+  const total = totalACobrar(calculado, ajuste); // lo que se cobra de verdad
   const producto = (nombre: string) => stock.find((s) => s.nombre.toLowerCase() === nombre.trim().toLowerCase());
   const paga = aNumero(recibido);
   const vuelto = medio === "efectivo" && paga > 0 ? redondear(paga - total) : null;
@@ -74,6 +77,7 @@ export function VentaMostrador({ stock, ultima }: { stock: StockDeProducto[]; ul
   function nueva() {
     setRenglones([RENGLON_VACIO]);
     setRecibido("");
+    setAjuste(null);
     setComprobante("");
     setError("");
   }
@@ -86,8 +90,9 @@ export function VentaMostrador({ stock, ultima }: { stock: StockDeProducto[]; ul
     if (!fecha) return setError("Elegí la fecha.");
     if (items.length === 0) return setError("Cargá al menos un producto.");
     if (items.some((i) => !i.detalle || !(i.kilos > 0) || !(i.precio > 0))) return setError("Cada producto necesita cantidad y precio.");
+    if (!(total > 0)) return setError("El total a cobrar tiene que ser mayor a cero.");
     correr(
-      () => registrarVentaMostrador({ fecha, comprobante, items, medioPago: medio }),
+      () => registrarVentaMostrador({ fecha, comprobante, items, medioPago: medio, cobrado: total }),
       (dato) => {
         const detalle = items.map((i) => `${conUnidad(i.kilos, producto(i.detalle)?.unidad ?? unidadSugerida(i.detalle))} ${i.detalle}`).join(" · ");
         setHecha({ total: dato.total, medio, detalle, vuelto });
@@ -174,6 +179,12 @@ export function VentaMostrador({ stock, ultima }: { stock: StockDeProducto[]; ul
             <dt className="text-[#9aa3b2]">Productos</dt>
             <dd className="text-[#e8ebf1]">{renglones.filter((r) => r.detalle.trim()).length}</dd>
           </div>
+          {total !== calculado && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-[#9aa3b2]">Calculado</dt>
+              <dd className="text-[#9aa3b2] line-through">{pesos(calculado)}</dd>
+            </div>
+          )}
         </dl>
         <div className="my-3 flex flex-1 flex-col justify-center border-t border-[#232936] pt-3">
           <p className="text-base font-bold uppercase tracking-wide text-[#4ade80]">Total</p>
@@ -195,6 +206,7 @@ export function VentaMostrador({ stock, ultima }: { stock: StockDeProducto[]; ul
 
       {/* Columna 3: cómo paga. */}
       <div className="space-y-4 rounded-2xl border border-brand-border bg-white p-5 lg:col-start-2 xl:col-start-auto">
+        <TotalACobrar calculado={calculado} ajuste={ajuste} onChange={setAjuste} />
         <SelectorMedio opciones={MEDIOS_PAGO} valor={medio} onChange={setMedio} />
         {medio === "efectivo" && (
           <div>

@@ -39,7 +39,7 @@ drop table if exists public.perfiles cascade;
 
 drop function if exists public.registrar_venta(uuid, date, text, jsonb) cascade;
 drop function if exists public.registrar_compra(date, text, text, jsonb) cascade;
-drop function if exists public.actualizar_venta(uuid, date, text, jsonb) cascade;
+drop function if exists public.actualizar_venta(uuid, date, text, jsonb, numeric) cascade;
 drop function if exists public.producto_por_nombre(text) cascade;
 drop function if exists public.proveedor_por_nombre(text) cascade;
 drop function if exists public.al_crear_usuario() cascade;
@@ -47,7 +47,7 @@ drop function if exists public.anular_venta(uuid, text, uuid, numeric) cascade;
 drop function if exists public.asignar_caja() cascade;
 drop function if exists public.unidad_por_nombre() cascade;
 drop function if exists public.empleado_por_nombre(text) cascade;
-drop function if exists public.registrar_venta_mostrador(date, text, jsonb, public.medio_pago) cascade;
+drop function if exists public.registrar_venta_mostrador(date, text, jsonb, public.medio_pago, numeric) cascade;
 drop function if exists public.registrar_despiece(date, text, numeric, text, jsonb) cascade;
 drop function if exists public.ultimo_costo(uuid) cascade;
 drop function if exists public.foto_del_item() cascade;

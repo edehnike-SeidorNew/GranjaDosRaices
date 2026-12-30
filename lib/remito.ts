@@ -4,13 +4,13 @@ import { redondear, subtotalItem, type Cliente, type Movimiento } from "@/lib/ti
 
 export type Remito = Extract<Movimiento, { tipo: "venta" }>;
 
-export type RenglonRemito = { cantidad: string; descripcion: string; precio: number; importe: number };
+export type RenglonRemito = { cantidad: string; descripcion: string; /** null en el renglón de redondeo. */ precio: number | null; importe: number };
 
 const POR_UNIDAD = / \(POR UNIDAD\)$/i;
 
 /** Renglones del remito tal como se imprimen: "11,8 kg", "2 maples", "3 u.". */
 export function renglonesDeRemito(remito: Remito): RenglonRemito[] {
-  return remito.items.map((item) => {
+  const renglones: RenglonRemito[] = remito.items.map((item) => {
     return {
       cantidad: conUnidad(item.kilos, unidadDeItem(item)),
       descripcion: item.detalle.replace(POR_UNIDAD, "").toUpperCase(),
@@ -18,9 +18,11 @@ export function renglonesDeRemito(remito: Remito): RenglonRemito[] {
       importe: subtotalItem(item),
     };
   });
+  if (remito.redondeo) renglones.push({ cantidad: "", descripcion: "REDONDEO", precio: null, importe: remito.redondeo });
+  return renglones;
 }
 
-export const totalDeRemito = (remito: Remito) => redondear(remito.items.reduce((t, i) => t + subtotalItem(i), 0));
+export const totalDeRemito = (remito: Remito) => redondear(remito.items.reduce((t, i) => t + subtotalItem(i), 0) + (remito.redondeo ?? 0));
 
 /** Cantidades del remito con su unidad, para sumarlas sin mezclar kilos con maples. */
 export const cantidadesDeRemito = (remito: Remito) => remito.items.map((i) => ({ cantidad: i.kilos, unidad: unidadDeItem(i) }));
@@ -82,7 +84,7 @@ export function telefonoDeContacto(contacto: string): string {
 /** Mensaje de WhatsApp con el detalle del remito (por el link no se puede adjuntar el PDF). */
 export function mensajeWhatsApp(remito: Remito, cliente: Cliente): string {
   const numero = remito.comprobante ? ` N° ${remito.comprobante}` : "";
-  const lineas = renglonesDeRemito(remito).map((r) => `• ${r.cantidad} ${r.descripcion} — ${pesos(r.importe)}`);
+  const lineas = renglonesDeRemito(remito).map((r) => `• ${r.cantidad ? `${r.cantidad} ` : ""}${r.descripcion} — ${pesos(r.importe)}`);
   return [
     `Hola ${cliente.nombreFantasia}! Te paso el remito${numero} del ${fechaAR(remito.fecha)} de Dos Raíces Granja:`,
     "",

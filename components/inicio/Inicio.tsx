@@ -242,7 +242,9 @@ export function Inicio({
   const rubrosStock = [...stockPorRubro.entries()]
     .sort((a, b) => posicion(a[0]) - posicion(b[0]) || a[0].localeCompare(b[0], "es"))
     .map(([rubro, lista]) => ({ rubro, lista: [...lista].sort((a, b) => b.stock - a.stock || a.nombre.localeCompare(b.nombre, "es")) }));
-  const vendido = redondear(cortes.reduce((t, c) => t + c.importe, 0));
+  // El redondeo es de la venta entera: cuenta en el total, no en cada corte.
+  const redondeos = delPeriodo.reduce((t, m) => t + (m.tipo === "venta" ? (m.redondeo ?? 0) : 0), 0);
+  const vendido = redondear(cortes.reduce((t, c) => t + c.importe, 0) + redondeos);
 
   // Cobros: total y desglose por medio de pago.
   const porMedio = new Map<MedioPago | null, number>();
@@ -267,6 +269,7 @@ export function Inicio({
   const sinCosto = new Set<string>();
   for (const m of delPeriodo) {
     if (m.tipo !== "venta") continue;
+    if (m.items.some((i) => (i.costo ?? costoDe.get(i.detalle.toLowerCase()) ?? null) !== null)) ventaConCosto += m.redondeo ?? 0;
     for (const item of m.items) {
       // El costo guardado en la venta; si no tenía, el último cargado.
       const costo = item.costo ?? costoDe.get(item.detalle.toLowerCase()) ?? null;

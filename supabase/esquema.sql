@@ -159,6 +159,8 @@ create table public.movimientos (
   anulada_en     timestamptz,
   anulada_por    text not null default '',
   anulada_motivo text not null default '',
+  -- Sólo en ventas: cobrado menos calculado (negativo = se perdonó al redondear).
+  redondeo       numeric(14, 2) not null default 0,
   creado_por     text not null default coalesce(auth.jwt() ->> 'email', ''),
   created_at     timestamptz not null default now(),
   constraint movimientos_importe_segun_tipo check (
@@ -167,6 +169,7 @@ create table public.movimientos (
     or (tipo = 'saldo_inicial' and importe is not null)
   ),
   constraint movimientos_medio_solo_en_pagos check (medio_pago is null or tipo = 'pago'),
+  constraint movimientos_redondeo_solo_en_ventas check (redondeo = 0 or tipo = 'venta'),
   constraint movimientos_venta_solo_en_pagos check (venta_id is null or tipo = 'pago')
 );
 create index movimientos_por_cliente on public.movimientos (cliente_id, fecha, orden);
@@ -320,7 +323,7 @@ create view public.movimientos_importes with (security_invoker = true) as
 select
   m.id, m.cliente_id, m.fecha, m.orden, m.tipo, m.comprobante, m.medio_pago,
   case m.tipo
-    when 'venta' then coalesce((select sum(i.subtotal) from public.movimiento_items i where i.movimiento_id = m.id), 0)
+    when 'venta' then coalesce((select sum(i.subtotal) from public.movimiento_items i where i.movimiento_id = m.id), 0) + m.redondeo
     when 'pago' then -m.importe
     when 'descuento' then -m.importe
     else m.importe
@@ -546,7 +549,7 @@ end;
 $$;
 
 -- Venta de mostrador + su cobro. "security definer": atar el cobro a la venta sólo se puede desde acá.
-create function public.registrar_venta_mostrador(p_fecha date, p_comprobante text, p_items jsonb, p_medio public.medio_pago) returns uuid
+create function public.registrar_venta_mostrador(p_fecha date, p_comprobante text, p_items jsonb, p_medio public.medio_pago, p_total numeric default null) returns uuid
 language plpgsql security definer set search_path = public
 as $$
 declare
@@ -568,6 +571,13 @@ begin
   end if;
   v_venta := registrar_venta(v_cliente, p_fecha, p_comprobante, p_items);
   select sum(subtotal) into v_total from movimiento_items where movimiento_id = v_venta;
+  if p_total is not null then
+    if p_total <= 0 then
+      raise exception 'El total a cobrar tiene que ser mayor a cero';
+    end if;
+    update movimientos set redondeo = p_total - v_total where id = v_venta;
+    v_total := p_total;
+  end if;
   insert into movimientos (cliente_id, fecha, tipo, comprobante, importe, medio_pago, venta_id)
   values (v_cliente, p_fecha, 'pago', coalesce(btrim(p_comprobante), ''), v_total, p_medio, v_venta);
   return v_venta;
@@ -576,7 +586,7 @@ $$;
 
 -- Corrige una venta: reemplaza sus productos (conservando unidad y costo originales) y, si fue de mostrador,
 -- ajusta el cobro. Si ese efectivo entró en otro turno, la diferencia entra o sale de la caja abierta.
-create function public.actualizar_venta(p_movimiento_id uuid, p_fecha date, p_comprobante text, p_items jsonb) returns void
+create function public.actualizar_venta(p_movimiento_id uuid, p_fecha date, p_comprobante text, p_items jsonb, p_redondeo numeric default 0) returns void
 language plpgsql security definer set search_path = public
 as $$
 declare
@@ -595,7 +605,7 @@ begin
     raise exception 'La venta necesita al menos un producto';
   end if;
 
-  update movimientos set fecha = p_fecha, comprobante = v_comprobante
+  update movimientos set fecha = p_fecha, comprobante = v_comprobante, redondeo = coalesce(p_redondeo, 0)
   where id = p_movimiento_id and tipo = 'venta' and anulada_en is null;
   if not found then
     raise exception 'La venta no existe o está anulada';
@@ -618,7 +628,7 @@ begin
   if not found then
     return;
   end if;
-  select sum(subtotal) into v_total from movimiento_items where movimiento_id = p_movimiento_id;
+  select sum(subtotal) + coalesce(p_redondeo, 0) into v_total from movimiento_items where movimiento_id = p_movimiento_id;
   update movimientos set fecha = p_fecha, comprobante = v_comprobante, importe = v_total where id = v_pago.id;
 
   select id into v_caja from cajas where cerrada_en is null;
@@ -791,14 +801,14 @@ revoke all on public.movimientos_importes, public.saldos_clientes, public.saldos
 revoke all on function
   public.mi_rol(), public.al_crear_usuario(), public.unidad_por_nombre(), public.ultimo_costo(uuid), public.foto_del_item(), public.asignar_caja(),
   public.producto_por_nombre(text), public.proveedor_por_nombre(text), public.empleado_por_nombre(text),
-  public.registrar_venta(uuid, date, text, jsonb), public.registrar_venta_mostrador(date, text, jsonb, public.medio_pago),
-  public.actualizar_venta(uuid, date, text, jsonb), public.anular_venta(uuid, text, uuid, numeric),
+  public.registrar_venta(uuid, date, text, jsonb), public.registrar_venta_mostrador(date, text, jsonb, public.medio_pago, numeric),
+  public.actualizar_venta(uuid, date, text, jsonb, numeric), public.anular_venta(uuid, text, uuid, numeric),
   public.registrar_compra(date, text, text, jsonb), public.registrar_despiece(date, text, numeric, text, jsonb)
 from public, anon;
 grant execute on function
   public.mi_rol(), public.ultimo_costo(uuid), public.producto_por_nombre(text), public.proveedor_por_nombre(text), public.empleado_por_nombre(text),
-  public.registrar_venta(uuid, date, text, jsonb), public.registrar_venta_mostrador(date, text, jsonb, public.medio_pago),
-  public.actualizar_venta(uuid, date, text, jsonb), public.anular_venta(uuid, text, uuid, numeric),
+  public.registrar_venta(uuid, date, text, jsonb), public.registrar_venta_mostrador(date, text, jsonb, public.medio_pago, numeric),
+  public.actualizar_venta(uuid, date, text, jsonb, numeric), public.anular_venta(uuid, text, uuid, numeric),
   public.registrar_compra(date, text, text, jsonb), public.registrar_despiece(date, text, numeric, text, jsonb)
 to authenticated;
 

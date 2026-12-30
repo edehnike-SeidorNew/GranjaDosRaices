@@ -108,7 +108,10 @@ function ResumenCuenta({ cliente, movimientos, desde, hasta = null, hoy }: Datos
         {visibles.map(({ m, saldo: saldoFila }) => {
           const renglones =
             m.tipo === "venta"
-              ? m.items.map((i) => ({ concepto: i.detalle, kilos: conUnidad(i.kilos, unidadDeItem(i)), precio: pesos(i.precio), subtotal: subtotalItem(i) }))
+              ? [
+                  ...m.items.map((i) => ({ concepto: i.detalle, kilos: conUnidad(i.kilos, unidadDeItem(i)), precio: pesos(i.precio), subtotal: subtotalItem(i) })),
+                  ...(m.redondeo ? [{ concepto: `Redondeo (${pesos(m.redondeo)})`, kilos: "", precio: "", subtotal: m.redondeo }] : []),
+                ]
               : [{ concepto: m.tipo === "pago" ? `Pago (${etiquetaMedio(m.medioPago)})` : m.tipo === "descuento" ? `Descuento${m.nota ? ` - ${m.nota}` : ""}` : m.tipo === "cargo" ? `Cargo${m.nota ? ` - ${m.nota}` : ""}` : "Saldo anterior", kilos: "", precio: "", subtotal: 0 }];
           const importe = efectoEnSaldo(m);
           const ultimo = renglones.length - 1;

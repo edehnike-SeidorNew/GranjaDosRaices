@@ -20,6 +20,7 @@ import type {
   StockMovimiento,
   Usuarios,
 } from "@/lib/tipos";
+import { redondear, subtotalItem } from "@/lib/tipos";
 import type { Repo } from "./index";
 
 // Acceso a la base con la sesión del usuario: lo que puede leer y escribir lo decide RLS.
@@ -55,6 +56,7 @@ type FilaMovimiento = {
   anulada_en: string | null;
   anulada_por: string;
   anulada_motivo: string;
+  redondeo: Num;
   creado_por: string;
   movimiento_items: { orden: number; kilos: Num; precio: Num; unidad: Unidad; costo: Num | null; productos: Anidado<{ nombre: string; unidad: Unidad }> }[] | null;
 };
@@ -161,7 +163,7 @@ function aMovimiento(f: FilaMovimiento): Movimiento {
     const items: ItemVenta[] = [...(f.movimiento_items ?? [])]
       .sort((a, b) => a.orden - b.orden)
       .map((i) => ({ detalle: uno(i.productos)?.nombre ?? "(sin producto)", kilos: Number(i.kilos), precio: Number(i.precio), unidad: i.unidad, costo: i.costo === null ? null : Number(i.costo) }));
-    return { ...base, tipo: "venta", items };
+    return { ...base, tipo: "venta", items, redondeo: Number(f.redondeo ?? 0) };
   }
   if (f.tipo === "pago") return { ...base, tipo: "pago", importe: Number(f.importe), medioPago: f.medio_pago, cajaId: f.caja_id, ventaId: f.venta_id };
   if (f.tipo === "descuento") return { ...base, tipo: "descuento", importe: Number(f.importe), nota: f.nota ?? "" };
@@ -184,7 +186,7 @@ export const repoSupabase: Repo = {
         db
           .from("movimientos")
           .select(
-            "id, cliente_id, fecha, tipo, comprobante, importe, medio_pago, caja_id, venta_id, anulada_en, anulada_por, anulada_motivo, nota, creado_por, movimiento_items(orden, kilos, precio, unidad, costo, productos(nombre))",
+            "*, movimiento_items(orden, kilos, precio, unidad, costo, productos(nombre))",
           )
           .order("fecha")
           .order("orden")
@@ -327,12 +329,15 @@ export const repoSupabase: Repo = {
 
   async registrarVentaMostrador(venta) {
     const db = await createClient();
+    // El redondeo viaja sólo si existe: así las ventas sin redondear andan aunque falte actualizar_redondeo.sql.
+    const calculado = redondear(venta.items.reduce((suma, i) => suma + subtotalItem(i), 0));
     // La base busca (o crea) el cliente de mostrador, calcula el total y guarda venta y cobro juntos.
     const { error } = await db.rpc("registrar_venta_mostrador", {
       p_fecha: venta.fecha,
       p_comprobante: venta.comprobante,
       p_items: venta.items,
       p_medio: venta.medioPago,
+      ...(venta.total === calculado ? {} : { p_total: venta.total }),
     });
     comprobar(error);
   },
@@ -421,6 +426,7 @@ export const repoSupabase: Repo = {
         p_fecha: cambios.fecha,
         p_comprobante: cambios.comprobante,
         p_items: cambios.items,
+        ...(cambios.redondeo ? { p_redondeo: cambios.redondeo } : {}),
       });
       return comprobar(error);
     }

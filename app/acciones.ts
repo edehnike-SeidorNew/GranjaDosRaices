@@ -116,7 +116,8 @@ export async function eliminarCliente(id: string): Promise<Resultado> {
 
 // --- Ventas y pagos ---------------------------------------------------------
 
-type DatosVenta = { fecha: string; comprobante: string; items: ItemVenta[] };
+/** `cobrado`: total redondeado a cobrar; sin él vale el calculado. */
+type DatosVenta = { fecha: string; comprobante: string; items: ItemVenta[]; cobrado?: number };
 type DatosPago = { fecha: string; comprobante: string; importe: number; medioPago: string };
 
 export async function registrarVenta(clienteId: string, datos: DatosVenta): Promise<Resultado> {
@@ -140,7 +141,8 @@ export async function registrarVentaMostrador(datos: DatosVenta & { medioPago: s
   if (!items) return error("Cada producto necesita detalle, cantidad y precio.");
   const medioPago = datos.medioPago;
   if (!esMedioPago(medioPago)) return error("Elegí el medio de cobro.");
-  const total = redondear(items.reduce((suma, i) => suma + subtotalItem(i), 0));
+  if (datos.cobrado !== undefined && !positivo(datos.cobrado)) return error("El total a cobrar tiene que ser mayor a cero.");
+  const total = redondear(datos.cobrado ?? items.reduce((suma, i) => suma + subtotalItem(i), 0));
   if (!(total > 0)) return error("El total de la venta tiene que ser mayor a cero.");
   return ejecutar("cargar", async () => {
     await repo().registrarVentaMostrador({ fecha: datos.fecha, comprobante: texto(datos.comprobante, 40), items, total, medioPago });
@@ -153,6 +155,9 @@ export async function actualizarVenta(id: string, datos: DatosVenta): Promise<Re
   if (!FECHA.test(datos?.fecha ?? "")) return error("Elegí la fecha.");
   const items = limpiarItems(datos.items);
   if (!items) return error("Cada producto necesita detalle, cantidad y precio.");
+  if (datos.cobrado !== undefined && !positivo(datos.cobrado)) return error("El total a cobrar tiene que ser mayor a cero.");
+  const calculado = redondear(items.reduce((suma, i) => suma + subtotalItem(i), 0));
+  const redondeo = datos.cobrado === undefined ? 0 : redondear(datos.cobrado - calculado);
   return ejecutar("cargar", async () => {
     const base = await repo().obtenerDatos();
     if (base.movimientos.find((m) => m.id === id)?.tipo !== "venta") throw new Aviso("No encontramos esa venta o está anulada.");
@@ -161,10 +166,10 @@ export async function actualizarVenta(id: string, datos: DatosVenta): Promise<Re
     const pago = base.movimientos.find((m) => m.tipo === "pago" && m.ventaId === id);
     const caja = cajaAbierta(base);
     if (pago?.tipo === "pago" && pago.medioPago === "efectivo" && caja && pago.cajaId !== caja.id) {
-      ajusteCaja = redondear(items.reduce((suma, i) => suma + subtotalItem(i), 0) - pago.importe);
+      ajusteCaja = redondear(calculado + redondeo - pago.importe);
       if (-ajusteCaja > calcularCaja(caja, base).esperado) throw new Aviso("No hay tanta plata en la caja para devolver la diferencia. Cargá antes un ingreso.");
     }
-    await repo().actualizarMovimiento(id, { tipo: "venta", fecha: datos.fecha, comprobante: texto(datos.comprobante, 40), items, ajusteCaja });
+    await repo().actualizarMovimiento(id, { tipo: "venta", fecha: datos.fecha, comprobante: texto(datos.comprobante, 40), items, redondeo, ajusteCaja });
     return null;
   });
 }

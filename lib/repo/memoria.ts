@@ -192,7 +192,8 @@ export const repoMemoria: Repo = {
     }
     const base = { clienteId: cliente.id, fecha, comprobante, creadoPor };
     const ventaId = nuevoId("m");
-    estado.movimientos.push({ ...base, id: ventaId, tipo: "venta", items: renglones(items) });
+    const redondeo = redondear(total - items.reduce((t, i) => t + subtotalItem(i), 0));
+    estado.movimientos.push({ ...base, id: ventaId, tipo: "venta", items: renglones(items), redondeo });
     estado.movimientos.push(conCaja({ ...base, id: nuevoId("m"), tipo: "pago", importe: total, medioPago, ventaId }));
   },
 
@@ -244,8 +245,8 @@ export const repoMemoria: Repo = {
       return;
     }
     const { ajusteCaja = 0, ...datos } = cambios;
-    const nueva = { ...actual, ...datos, items: renglones(datos.items, actual.items) };
-    const total = redondear(nueva.items.reduce((t, i) => t + subtotalItem(i), 0));
+    const nueva = { ...actual, ...datos, redondeo: datos.redondeo ?? 0, items: renglones(datos.items, actual.items) };
+    const total = redondear(nueva.items.reduce((t, i) => t + subtotalItem(i), 0) + nueva.redondeo);
     // El cobro de una venta de mostrador acompaña a la venta.
     estado.movimientos = estado.movimientos.map((m) =>
       m.id === id ? nueva : m.tipo === "pago" && m.ventaId === id && !m.anulada ? { ...m, fecha: datos.fecha, comprobante: datos.comprobante, importe: total } : m,

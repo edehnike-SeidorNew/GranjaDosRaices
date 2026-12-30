@@ -51,7 +51,7 @@ export const CLIENTE_MOSTRADOR = "MOSTRADOR";
 
 export type Movimiento =
   | (Base & { tipo: "saldo_inicial"; importe: number })
-  | (Base & { tipo: "venta"; items: ItemVenta[] })
+  | (Base & { tipo: "venta"; items: ItemVenta[]; /** Cobrado menos calculado (negativo = se perdonó al redondear). */ redondeo?: number })
   | (Base & { tipo: "pago"; importe: number; medioPago: MedioPago | null; /** Turno de caja en el que se cobró (lo asigna la base). */ cajaId?: string | null; /** Venta de mostrador que se cobró con este pago. */ ventaId?: string | null })
   /** Resta del saldo como un pago, pero no es plata cobrada (descuento, retiro de mercadería, comida...). */
   | (Base & { tipo: "descuento"; importe: number; nota: string })
@@ -63,7 +63,7 @@ export type NuevoMovimiento = SinAuto<Movimiento>;
 /** Lo que se puede corregir de un movimiento ya cargado. */
 export type CambiosMovimiento =
   | { tipo: "saldo_inicial"; importe: number }
-  | { tipo: "venta"; fecha: string; comprobante: string; items: ItemVenta[]; /** Venta de mostrador ya cobrada en otro turno: plata que entra (+) o sale (-) de la caja abierta. */ ajusteCaja?: number }
+  | { tipo: "venta"; fecha: string; comprobante: string; items: ItemVenta[]; redondeo?: number; /** Venta de mostrador ya cobrada en otro turno: plata que entra (+) o sale (-) de la caja abierta. */ ajusteCaja?: number }
   | { tipo: "pago"; fecha: string; comprobante: string; importe: number; medioPago: MedioPago | null }
   | { tipo: "descuento"; fecha: string; comprobante: string; importe: number; nota: string }
   | { tipo: "cargo"; fecha: string; comprobante: string; importe: number; nota: string };
@@ -147,7 +147,7 @@ export const subtotalItem = (item: ItemVenta) => redondear(item.kilos * item.pre
 export function efectoEnSaldo(m: Movimiento): number {
   if (m.tipo === "pago" || m.tipo === "descuento") return -m.importe;
   if (m.tipo === "saldo_inicial" || m.tipo === "cargo") return m.importe;
-  return redondear(m.items.reduce((total, item) => total + subtotalItem(item), 0));
+  return redondear(m.items.reduce((total, item) => total + subtotalItem(item), 0) + (m.redondeo ?? 0));
 }
 
 /** El saldo nunca se guarda: siempre sale de sumar los movimientos. */

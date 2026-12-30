@@ -94,12 +94,15 @@ function Historial({
             {filas.map(({ m, saldo }) => {
               const renglones =
                 m.tipo === "venta"
-                  ? m.items.map((item) => ({
-                      detalle: item.detalle,
-                      kilos: conUnidad(item.kilos, unidadDeItem(item)),
-                      precio: pesos(item.precio),
-                      subtotal: pesos(subtotalItem(item)),
-                    }))
+                  ? [
+                      ...m.items.map((item) => ({
+                        detalle: item.detalle,
+                        kilos: conUnidad(item.kilos, unidadDeItem(item)),
+                        precio: pesos(item.precio),
+                        subtotal: pesos(subtotalItem(item)),
+                      })),
+                      ...(m.redondeo ? [{ detalle: "Redondeo", kilos: "", precio: "", subtotal: pesos(m.redondeo) }] : []),
+                    ]
                   : [{ detalle: m.tipo === "pago" ? "Pago" : m.tipo === "descuento" ? `Descuento${m.nota ? ` · ${m.nota}` : ""}` : m.tipo === "cargo" ? `Cargo${m.nota ? ` · ${m.nota}` : ""}` : "Saldo anterior", kilos: "", precio: "", subtotal: "" }];
               const ultimo = renglones.length - 1;
               const importe = efectoEnSaldo(m);

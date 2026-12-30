@@ -208,7 +208,7 @@ function Copia({ remito, cliente, etiqueta, renglones, hoja, hojas }: DatosCopia
           <View key={i} style={s.tr}>
             <Text style={[s.td, s.sepColumna, { width: COL.cant, textAlign: "center" }]}>{r.cantidad}</Text>
             <Text style={[s.td, s.sepColumna, { width: COL.desc }]}>{r.descripcion}</Text>
-            <Text style={[s.td, s.sepColumna, { width: COL.precio, textAlign: "right" }]}>{pesos(r.precio)}</Text>
+            <Text style={[s.td, s.sepColumna, { width: COL.precio, textAlign: "right" }]}>{r.precio === null ? "" : pesos(r.precio)}</Text>
             <Text style={[s.td, s.negrita, { width: COL.importe, textAlign: "right" }]}>{pesos(r.importe)}</Text>
           </View>
         ))}
